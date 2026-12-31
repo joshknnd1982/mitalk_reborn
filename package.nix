@@ -6,8 +6,8 @@
 #   bin/sd_mitalk               the Speech Dispatcher module (linux/)
 #   bin/mitalk-say       says a text without Speech Dispatcher
 #   bin/mitalk-voice-setup   adds the voice to your own Speech Dispatcher
-# A NixOS module can use passthru.speechdModules and the files under
-# libexec and etc instead.
+#   bin/mitalk-settings  the engine's own settings
+# nixos-module.nix adds the voice for everybody on a computer.
 #
 # License: the project this repository comes from, github.com/rommix0/mitalk_reborn,
 # has not given its code a license yet, so the package says "unfree".
@@ -47,7 +47,7 @@ stdenv.mkDerivation {
     ln -s $out/bin/sd_mitalk $out/libexec/speech-dispatcher-modules/sd_mitalk
     install -Dm644 linux/mitalk.conf $out/etc/speech-dispatcher/modules/mitalk.conf
     cp data/lexicon.tsv data/cmudict.LICENSE $out/share/mitalk/
-    for f in say voice-setup; do
+    for f in say settings voice-setup; do
       substitute linux/$f.sh $out/bin/mitalk-$f \
         --subst-var-by shell ${stdenv.shell} --subst-var out \
         --subst-var-by coreutils ${coreutils} \

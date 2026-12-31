@@ -12,6 +12,7 @@ const char *const sdm_name = "mitalk";
 const int sdm_charset = SDM_UTF8;
 const int sdm_max_chunk = 400;
 const int sdm_gap_ms = 0;
+const int sdm_cut_at_marks = 1;
 
 const SdmVoice *sdm_voices(int *n)
 {
@@ -19,6 +20,11 @@ const SdmVoice *sdm_voices(int *n)
     *n = 1;
     return v;
 }
+enum { O_PHONEMES };
+SdmOption sdm_options[] = {
+    SDM_YES_NO("Phonemes", "whether text is read as the phonemes of the MITalk book, and not as English", 0),
+    SDM_END };
+#define OPT(o) (sdm_options[o].value)
 int sdm_rate(void) { return SR; }
 int sdm_open(const char *dir, char *err, int size)
 {
@@ -52,6 +58,13 @@ static void sentence(const char *notation, const SdmParams *p, double **audio, s
     total = phonet_run(&u, &tr);
     f0 = f0_contour(&u, total);
     if (p->pitch != 50) for (i = 0; i <= total; i++) f0[i] *= f;
+    if (p->range != 50) {                /* the contour, flatter or livelier around its middle */
+        double sum = 0, mid;
+        int heard = 0;
+        for (i = 0; i <= total; i++) if (f0[i] > 0) { sum += log(f0[i]); heard++; }
+        mid = heard ? sum / heard : 0;
+        for (i = 0; i <= total; i++) if (f0[i] > 0) f0[i] = exp(mid + (log(f0[i]) - mid) * p->range / 50);
+    }
     frames = phonet_frames(&tr, total, f0, &nframes);
     *audio = xrealloc(*audio, (*n + (size_t)nframes * NWS + 1) * sizeof **audio);
     klatt_synthesize((const double (*)[NKPAR])frames, nframes, *audio + *n);
@@ -61,29 +74,43 @@ static void sentence(const char *notation, const SdmParams *p, double **audio, s
     tracks_free(&tr);
     utt_free(&u);
 }
+void sdm_configure(void) { }
+/* Each sentence is passed on as soon as it is made. */
 int sdm_speak(const char *text, const SdmParams *p, const int *offs, const int *ids, int n)
 {
-    int ns, i;
-    size_t count = 0, j;
-    double *audio = NULL;
-    Sentence *s = text_normalize(text, &ns);
-    short *pcm;
+    int ns = 0, i, m = 0;
+    size_t len = strlen(text), done = 0, all = 0;
+    Sentence *s = OPT(O_PHONEMES) ? NULL : text_normalize(text, &ns);
+    if (OPT(O_PHONEMES)) ns = 1;
+    for (i = 0; i < ns; i++) all += s ? (size_t)s[i].n : 1;
     for (i = 0; i < ns && !sdm_out(NULL, NULL, 0, -1); i++) {
-        PWord *w;
-        int nw = parser_parse(&s[i], &w);
-        char *notation = phono_phono2(w, nw);
-        free(w);
-        sentence(notation, p, &audio, &count);
-        free(notation);
+        double *audio = NULL;
+        size_t count = 0, j;
+        int first = m, a = all ? (int)(len * done / all) : 0, b;
+        if (s) {
+            PWord *w;
+            int nw = parser_parse(&s[i], &w);
+            char *notation = phono_phono2(w, nw);
+            free(w);
+            sentence(notation, p, &audio, &count);
+            free(notation);
+            done += (size_t)s[i].n;
+        } else { sentence(text, p, &audio, &count); done = 1; }
+        /* the text this sentence came from, by its share of the words */
+        b = i + 1 == ns || !all ? (int)len : (int)(len * done / all);
+        while (m < n && (offs[m] < b || i + 1 == ns)) m++;
+        if (count) {
+            short *pcm = pcm16(audio, count);
+            int *o = m > first ? (int *)xmalloc((size_t)(m - first) * sizeof *o) : NULL, k;
+            for (k = first; k < m; k++) o[k - first] = offs[k] - a < 0 ? 0 : offs[k] - a;
+            if (p->volume < 100) for (j = 0; j < count; j++) pcm[j] = (short)(pcm[j] * p->volume / 100);
+            sdm_out_spread(pcm, (long)count, b - a, o, ids + first, m - first);
+            free(o);
+            free(pcm);
+        }
+        free(audio);
     }
-    sentences_free(s, ns);
-    if (count) {
-        pcm = pcm16(audio, count);
-        if (p->volume < 100) for (j = 0; j < count; j++) pcm[j] = (short)(pcm[j] * p->volume / 100);
-        sdm_out_spread(pcm, (long)count, (int)strlen(text), offs, ids, n);
-        free(pcm);
-    }
-    free(audio);
-    return count ? 0 : -1;
+    if (s) sentences_free(s, ns);
+    return ns ? 0 : -1;
 }
 void sdm_abort(void) { }                 /* a sentence takes a few milliseconds */
