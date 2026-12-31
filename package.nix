@@ -50,11 +50,14 @@ stdenv.mkDerivation {
     for f in say voice-setup; do
       substitute linux/$f.sh $out/bin/mitalk-$f \
         --subst-var-by shell ${stdenv.shell} --subst-var out \
-        --subst-var-by coreutils ${coreutils} --subst-var-by pipewire ${pipewire} \
+        --subst-var-by coreutils ${coreutils} \
         --subst-var-by module mitalk --subst-var-by command mitalk \
         --subst-var-by title "MITalk"
       chmod 755 $out/bin/mitalk-$f
     done
+    mkdir -p $out/share/applications
+    substitute linux/voice-setup.desktop $out/share/applications/mitalk-voice-setup.desktop \
+      --subst-var-by command mitalk --subst-var-by title "MITalk"
     runHook postInstall
   '';
 
