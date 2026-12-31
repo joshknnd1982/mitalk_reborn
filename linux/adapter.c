@@ -15,6 +15,7 @@ const int sdm_gap_ms = 0;
 const int sdm_cut_at_marks = 1;
 const char *const sdm_names = "";
 const int sdm_has_pitch = 1;
+const int sdm_has_range = 1;
 
 const SdmVoice *sdm_voices(int *n)
 {
