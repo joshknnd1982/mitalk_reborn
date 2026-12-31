@@ -10,8 +10,8 @@
 # libexec and etc instead.
 #
 # License: the project this repository comes from, github.com/rommix0/mitalk_reborn,
-# has not given its code a license yet, so the
-# package says "unfree". The files in linux/ are under the MIT license.
+# has not given its code a license yet, so the package says "unfree".
+# The files in linux/ are under the MIT license.
 { lib, stdenv, python3, coreutils, pipewire }:
 
 stdenv.mkDerivation {
@@ -19,7 +19,7 @@ stdenv.mkDerivation {
   version = "1.0.0";
   src = lib.cleanSource ./.;
 
-  nativeBuildInputs = [ (python3.withPackages (p: [ p.numpy ])) ];
+  nativeBuildInputs = [ (python3.withPackages (p: [ p.numpy p.scipy ])) ];
   dontConfigure = true;
 
   buildPhase = ''
